@@ -1,79 +1,95 @@
-# Status of the project
+# Matrix – 3D First-Person Shooter in C# (Unity)
 
-## Development
-This project is now developed as part of the [AI Navigation](https://docs.unity3d.com/Packages/com.unity.ai.navigation@latest) package. Please add that package to your project in order to continue building the NavMesh using these components and to get access to newer versions.
+Bachelor's thesis project in Computer Science at the "George Emil Palade" University of Medicine, Pharmacy, Science and Technology of Târgu Mureș (2024).
 
-The content of this repository remains available for older Unity versions but no further development will be made here.
+Matrix is a 3D first-person shooter written in **C#** with the **Unity** engine. The player goes through three levels: target practice, a level with enemies that patrol and attack, and a final boss fight. The boss's behavior is driven by a **reusable finite state machine** implemented for this project.
 
-## Questions and feature requests
-Please use the [AI & Navigation Previews](https://forum.unity.com/forums/ai-navigation-previews.122/) section of the forum to discuss about the **AI Navigation** package and to stay informed about major releases.
+## Features
 
-You can learn about the future developments of **AI Navigation** and also share your feature requests in the [Unity Platform Roadmap](https://unity.com/roadmap/unity-platform/navigation-game-ai) portal.
+- **First-person controls:** walking, sprinting, jumping, mouse look
+- **Weapon system:** shooting with fire rate and bullet spread, ammo counter, reloading, scope/aim, switching between weapons
+- **Enemy AI:** enemies patrol random points, chase the player when they see them and attack within range, using Unity's NavMesh for pathfinding
+- **Boss AI:** a state-machine-driven boss that runs to cover, then shoots, reloads and waits in a loop
+- **Game flow:** main menu, level selection, pause menu, graphics and audio volume settings, health bar, game-over and victory screens
 
-## Bug Reporting
-The _Issues_ section of this repository is closed. Please use the [Unity built-in report system](https://unity3d.com/unity/qa/bug-reporting 
-) to report any bugs that you find in the **AI Navigation** package.
+## Architecture: the state machine
 
-# Using This Repository
+The boss AI is built on a small, general-purpose state machine (`Assets/Scripts/StateMachine`), kept separate from the game logic so it can be reused for any character.
 
-## Components for Runtime NavMesh Building
+- **`StatesInterface`**: the contract every state implements: `OnEnter()`, `Tick()`, `OnExit()`.
+- **`MachineState`**: holds the current state and a transition table (`Dictionary<Type, List<Transition>>`). Each transition is a target state plus a condition (`Func<bool>`). On every `Tick()`, the machine checks the conditions, switches state if one is true, and then updates the current state.
+- **"Any" transitions** can fire from every state, for example to react to an event no matter what the character is doing.
+- **Nested state machines:** a state can contain its own state machine. The boss's `Cover` state runs an inner machine that cycles through `Shooting → Reload → Delay → Shooting`.
 
-Here we introduce four components for the navigation system:
+Defining a behavior is short and readable:
 
-* __NavMeshSurface__ – for building and enabling a NavMesh surface for one agent type.
-* __NavMeshModifier__ – affects the NavMesh generation of NavMesh area types, based on the transform hierarchy.
-* __NavMeshModifierVolume__ – affects the NavMesh generation of NavMesh area types, based on volume.
-* __NavMeshLink__ – connects same or different NavMesh surfaces for one agent type.
+```csharp
+var runToCover    = new BossState_RunToCover(bossReferences, coverArea);
+var delayAfterRun = new BossState_Delay(1f);
+var cover         = new BossState_Cover(bossReferences);
 
-These components comprise the high level controls for building and using NavMeshes at runtime as well as edit time.
+At(runToCover,    delayAfterRun, () => runToCover.HasArrivedAtDestination());
+At(delayAfterRun, cover,         () => delayAfterRun.IsDone());
 
-Detailed information can be found in the [Documentation](Documentation) section or in the [NavMesh building components](https://docs.unity3d.com/Manual/NavMesh-BuildingComponents.html) section of the Unity Manual.
+stateMachine.SetState(runToCover);
+```
 
-## How To Get Started
+The current state is also shown as a colored gizmo in the Unity editor, which makes the AI easy to debug.
 
-Download and install Unity 5.6 or newer.
+## Project structure
 
-Clone or download this repository and open the project in Unity.
-Alternatively, you can copy the contents of `Assets/NavMeshComponents` to an existing project.
+```
+Assets/Scripts/
+├── StateMachine/     # Generic state machine (MachineState, StatesInterface)
+├── BossScripts/      # Boss controller, boss states, shooting, health bar
+├── EnemyScripts/     # Patrol / chase / attack enemy AI, projectiles
+├── PlayerScripts/    # Movement, camera, health and score
+├── Shooting Scripts/ # Gun, scope, targets, weapon switching
+├── Enviorement/      # Cover points, level end trigger
+├── UIScripts/        # Main menu, pause, level selector, graphics settings, game over
+└── AudioScripts/     # Music and volume control
+```
 
-Make sure to select a branch of the repository that matches the Unity version:
-> [master](../../tree/master) for 2020.3-LTS, [2019.3](../../tree/2019.3) for up to 2019.4-LTS, [2018.3](../../tree/2018.3) for up to 2018.4-LTS and 2019.2, [2018.2](../../tree/2018.2), [2018.1](../../tree/2018.1), [2017.2](../../tree/2017.2) for up to 2017.4-LTS, [2017.1](../../tree/2017.1), [5.6](../../tree/5.6).
+## Levels
 
-Additional examples are available in the `Assets/Examples` folder.
-The examples are provided "as is". They are neither generic nor robust, but serve as inspiration.
+| Scene | Description |
+|---|---|
+| `MainMenuScene` | Main menu, options and level selection |
+| `StaticTargetScene` | Target practice with static targets |
+| `MovingEnemyScene` | Enemies that patrol, chase and shoot at the player |
+| `BossFightScene` | Final fight against the state-machine-driven boss |
+| `DeadScene` / `CongratsScene` | Game over and victory screens |
 
-_Note: During the beta cycle features and API are subject to change.\
-**Make sure to backup an existing project before opening it with a beta build.**_
+## Controls
 
-## FAQ
+| Action | Input |
+|---|---|
+| Move | W A S D |
+| Look | Mouse |
+| Sprint | Left Shift |
+| Jump | Space |
+| Shoot | Left mouse button |
+| Aim / scope | Right mouse button |
+| Reload | R |
+| Switch weapon | Mouse wheel or 1 / 2 |
+| Pause | Esc |
 
-Q: Can I bake a NavMesh at runtime?  
-A: Yes.
+## Running the project
 
-Q: Can I use NavMesh'es for more than one agent size?  
-A: Yes.
+1. Install **Unity 2022.3.21f1 (LTS)** through Unity Hub.
+2. Clone the repository:
+   ```
+   git clone https://github.com/RaulDan2001/Matrix.git
+   ```
+3. In Unity Hub, click **Add → Add project from disk** and select the cloned folder.
+4. Open `Assets/Scenes/MainMenuScene.unity` and press **Play**.
 
-Q: Can I put a NavMesh in a prefab?  
-A: Yes - with some limitations.
+## Technologies
 
-Q: How do I connect two NavMesh surfaces?  
-A: Use the NavMeshLink to connect the two sides.
+C# · Unity 2022.3 LTS · Unity AI Navigation (NavMesh) · ProBuilder · TextMesh Pro · Unity UI · Git / GitHub
 
-Q: How do I query the NavMesh for one specific size of agent?  
-A: Use the NavMeshQuery filter when querying the NavMesh.
+## Credits
 
-Q: What's the deal with the 'DefaultExecutionOrder' attribute?  
-A: It gives a way of controlling the order of execution of scripts - specifically it allows us to build a NavMesh before the
-(native) NavMeshAgent component is enabled.
-
-Q: What's the use of the new delegate 'NavMesh.onPreUpdate'?  
-A: It allows you to hook in to controlling the NavMesh data and links set up before the navigation update loop is called on the native side.
-
-Q: Can I do moving NavMesh platforms?  
-A: No - new API is required for consistently moving platforms carrying agents.
-
-Q: Is OffMeshLink now obsolete?  
-A: No - you can still use OffMeshLink - however you'll find that NavMeshLink is more flexible and have less overhead.
-
-Q: What happened to HeightMesh and Auto Generated OffMeshLinks?  
-A: They're not supported in the new NavMesh building feature. HeightMesh will be added at some point. Auto OffMeshLink generation will possibly be replaced with a solution that allows better control of placement.
+- The gameplay code in `Assets/Scripts` was written for this project.
+- NavMesh building components and examples: Unity Technologies (MIT license; the `LICENSE` file in this repository belongs to these components).
+- 3D models, effects and UI samples come from Unity Asset Store packages: Sci-Fi Styled Modular Pack, Sci Fi Gun Light, Sci-fi Pistol, Sci-Fi Warrior PBR HP Polyart, Sci-fi Drones, WarFX (JMO Assets) and Unity UI Samples. They belong to their respective authors.
